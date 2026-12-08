@@ -8,6 +8,7 @@ import java.util.Set;
 
 @ConfigurationProperties("gateway.security")
 public record GatewayAccessProperties(
+        @DefaultValue("true") boolean requireCertificateRoles,
         @DefaultValue({"127.0.0.0/8", "::1/128"}) List<String> internalNetworks,
         List<CertificateGrant> certificates) {
 

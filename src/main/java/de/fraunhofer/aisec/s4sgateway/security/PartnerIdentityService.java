@@ -16,12 +16,19 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class PartnerIdentityService implements UserDetailsService {
+    private final boolean requireCertificateRoles;
     private final Map<String, UserDetails> identities;
 
     public PartnerIdentityService(GatewayAccessProperties properties) {
+        requireCertificateRoles = properties.requireCertificateRoles();
+        if (!requireCertificateRoles) {
+            identities = Map.of();
+            return;
+        }
         Map<String, UserDetails> configured = new HashMap<>();
         for (var grant : properties.certificates()) {
             if (grant.sha256() == null || !grant.sha256().matches("[0-9a-fA-F]{64}")) {
@@ -54,6 +61,9 @@ public class PartnerIdentityService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String fingerprint) {
+        if (!requireCertificateRoles) {
+            return new User(fingerprint, "", Set.of());
+        }
         UserDetails identity = identities.get(fingerprint);
         if (identity == null) {
             throw new UsernameNotFoundException("Client certificate has no gateway permissions");

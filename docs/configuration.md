@@ -177,9 +177,11 @@ The following is a sample ISA.json file which can be found in ./src/main/ressour
 ```
 The basic attributes above were derived from the requirements specified during the Safe4Soc project.
 
-### Gateway access control
+### Client certificate role mapping
 
-Spring Security uses the leaf client certificate supplied by the TLS connector. A trusted certificate receives only the permissions listed for its SHA-256 fingerprint. With no grants configured, protected routes deny access. Configure the inbound TLS key store and trust store, enable TLS, and set client authentication to `want` or `need` (`SSL_MTLS_SETTING` in Docker). Use `want` when an internal health probe connects without a client certificate. With `need`, the TLS connector requires a trusted certificate before any HTTP endpoint can be reached.
+Set `gateway.security.require-certificate-roles=true` to enforce role mappings. This is the default. Spring Security uses the SHA-256 fingerprint of the leaf client certificate supplied by the TLS connector to look up its permissions in the gateway configuration. A trusted certificate without a mapping is denied on routes that require a role. Configure the inbound TLS key store and trust store, enable TLS, and set client authentication to `want` or `need` (`SSL_MTLS_SETTING` in Docker). Use `want` when an internal health probe connects without a client certificate. With `need`, the TLS connector requires a trusted certificate before any HTTP endpoint can be reached.
+
+Set `gateway.security.require-certificate-roles=false` to let any TLS-authenticated client certificate satisfy the role requirements in the table below. This includes access to enabled administrative endpoints. Spring Security still requires a certificate on those routes and enforces the existing network and CSRF rules. In Docker Compose, use `GATEWAY_SECURITY_REQUIRECERTIFICATEROLES: "false"`.
 
 | Route | Required access |
 | --- | --- |
@@ -195,6 +197,7 @@ Configure grants and internal CIDRs through Spring configuration. The same struc
 ```yaml
 gateway:
   security:
+    require-certificate-roles: true
     internal-networks:
       - 127.0.0.0/8
       - "::1/128"
@@ -204,6 +207,29 @@ gateway:
 ```
 
 Before an administrative write, make an authenticated `GET /csrf` request. Keep the returned `XSRF-TOKEN` cookie and send it with the write, along with the response's `token` value in the header named by `headerName`. The existing endpoint enable flags still control whether ISA modification and reload are available.
+
+### Client certificate revocation checking
+
+Revocation checking is disabled by default. To enable it, configure the inbound HTTPS connector with `server.ssl.key-store`, `server.ssl.trust-store`, and client authentication set to `want` or `need`. The trust store must contain only CA certificates. Use a PEM file containing current certificate revocation lists (CRLs) for the CAs needed to validate client certificate paths.
+
+```properties
+gateway.security.revocation.enabled=true
+gateway.security.revocation.crl-file=/config/client-ca-crls.pem
+```
+
+In Docker Compose, mount the CRL file into the gateway container and set `GATEWAY_SECURITY_REVOCATION_ENABLED: "true"` and `GATEWAY_SECURITY_REVOCATION_CRLFILE: /config/client-ca-crls.pem`. Restart the gateway after updating the file. The TLS connector checks presented client certificates before Spring Security processes requests. With `want`, clients can still connect without a certificate. With `need`, every connection requires one. This setting works independently of role mapping and the Spring Security debug switch.
+
+### Disabling Spring Security for debugging and setup
+
+Spring Security is enabled by default. To bypass the gateway's Spring Security filters in an isolated test environment, set this property and restart the gateway.
+
+```properties
+gateway.security.enabled=false
+```
+
+In Docker Compose, set `GATEWAY_SECURITY_ENABLED: "false"` under the gateway service's `environment`. Remove the override or set it to `true` to restore access control.
+
+With this mode enabled, reachable routes accept requests without Spring Security's client certificate authentication, permission checks, internal-network restrictions, or CSRF tokens. `GET /csrf` returns HTTP 404. Actuator exposure settings and the administrative endpoint enable flags still apply. The TLS connector continues to enforce its own client authentication and revocation settings. For an HTTP-only debug setup, also set `server.ssl.enabled=false` and leave `gateway.security.revocation.enabled=false`.
 
 ### Filter Configuration
 

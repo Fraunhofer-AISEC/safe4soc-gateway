@@ -66,8 +66,12 @@ public class AdminController {
     }
 
     @GetMapping("/csrf")
-    public Map<String, String> csrf(CsrfToken token) {
-        return Map.of("headerName", token.getHeaderName(), "token", token.getToken());
+    public ResponseEntity<Map<String, String>> csrf(
+            @RequestAttribute(name = "_csrf", required = false) CsrfToken token) {
+        if (token == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(Map.of("headerName", token.getHeaderName(), "token", token.getToken()));
     }
 
     @PostMapping("/reloadconfig")

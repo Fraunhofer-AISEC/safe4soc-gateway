@@ -1,6 +1,7 @@
 package de.fraunhofer.aisec.s4sgateway.config;
 
 import de.fraunhofer.aisec.s4sgateway.security.GatewayAccessProperties;
+import de.fraunhofer.aisec.s4sgateway.security.GatewayAccessProperties.Permission;
 import de.fraunhofer.aisec.s4sgateway.security.PartnerIdentityService;
 import jakarta.servlet.DispatcherType;
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
@@ -9,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.authorization.AuthorizationManagers;
@@ -28,6 +30,8 @@ import org.springframework.security.web.servlet.util.matcher.MvcRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
+
+import java.util.Arrays;
 
 import static de.fraunhofer.aisec.s4sgateway.security.GatewayAccessProperties.Permission.*;
 
@@ -67,18 +71,27 @@ public class SecurityConfig {
                         .access(internalNetwork)
                         .requestMatchers(new AndRequestMatcher(EndpointRequest.to("metrics"), read))
                         .access(AuthorizationManagers.allOf(internalNetwork,
-                                AuthorityAuthorizationManager.hasAuthority(MONITORING_SERVICE.name())))
+                                certificateAccess(properties, MONITORING_SERVICE)))
                         .requestMatchers(EndpointRequest.toAnyEndpoint(), EndpointRequest.toLinks()).denyAll()
-                        .requestMatchers(HttpMethod.GET, "/status", "/isa").hasAuthority(ISA_ADMIN.name())
-                        .requestMatchers(HttpMethod.POST, "/setisa", "/isacheck").hasAuthority(ISA_ADMIN.name())
-                        .requestMatchers(HttpMethod.POST, "/reloadconfig").hasAuthority(GATEWAY_ADMIN.name())
-                        .requestMatchers(HttpMethod.GET, "/csrf").hasAnyAuthority(ISA_ADMIN.name(), GATEWAY_ADMIN.name())
+                        .requestMatchers(HttpMethod.GET, "/status", "/isa").access(certificateAccess(properties, ISA_ADMIN))
+                        .requestMatchers(HttpMethod.POST, "/setisa", "/isacheck").access(certificateAccess(properties, ISA_ADMIN))
+                        .requestMatchers(HttpMethod.POST, "/reloadconfig").access(certificateAccess(properties, GATEWAY_ADMIN))
+                        .requestMatchers(HttpMethod.GET, "/csrf").access(certificateAccess(properties, ISA_ADMIN, GATEWAY_ADMIN))
                         .requestMatchers("/status", "/isa", "/setisa", "/isacheck", "/reloadconfig", "/csrf",
                                 "/status/**", "/isa/**", "/setisa/**", "/isacheck/**", "/reloadconfig/**", "/csrf/**",
                                 "/actuator", "/actuator/**", "/error").denyAll()
-                        .requestMatchers(HttpMethod.GET, "/**").hasAuthority(SOC.name())
-                        .requestMatchers(HttpMethod.POST, "/**").hasAuthority(SOC.name())
+                        .requestMatchers(HttpMethod.GET, "/**").access(certificateAccess(properties, SOC))
+                        .requestMatchers(HttpMethod.POST, "/**").access(certificateAccess(properties, SOC))
                         .anyRequest().denyAll())
                 .build();
+    }
+
+    private static AuthorizationManager<RequestAuthorizationContext> certificateAccess(
+            GatewayAccessProperties properties, Permission... permissions) {
+        if (!properties.requireCertificateRoles()) {
+            return AuthenticatedAuthorizationManager.authenticated();
+        }
+        return AuthorityAuthorizationManager.hasAnyAuthority(
+                Arrays.stream(permissions).map(Permission::name).toArray(String[]::new));
     }
 }

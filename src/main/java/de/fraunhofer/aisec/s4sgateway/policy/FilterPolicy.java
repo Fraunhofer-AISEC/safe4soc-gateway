@@ -49,8 +49,8 @@ final class FilterPolicy {
             try {
                 logger.debug("Filtering the key {}", field);
                 switch (field) {
-                    case "Version", "ID", "Status", "OrganisationName", "OrganisationId",
-                         "CreateTime", "StartTime", "Priority", "Confidence", "Description", "Cause" -> {
+                    case "Version", "ID", "OrganisationName", "OrganisationId","EntityName","EntityId","note","Signature",
+                         "CreateTime", "StartTime", "EndTime","ReportTime", "Priority", "Confidence", "Description", "Cause" -> {
                         if (isBlank(replacement)) {
                             blankFields.add(path);
                         } else if (!replacement.isNull()) {
